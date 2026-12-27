@@ -68,6 +68,11 @@ export default async function handler(req, res) {
     }
     const b = req.body || {};
     let r;
+    if (a === 'announce' && req.method === 'POST' && typeof b.text === 'string' && b.text.trim() && b.text.length <= 2000) {
+      r = await post(E.CHANNEL_ID, b.text.trim());
+      if (r.ok) await log(user, 'posted an announcement');
+      return res.status(r.ok ? 200 : 502).json({ ok: r.ok });
+    }
     if (a === 'status' && req.method === 'POST' && ['In development', 'Online', 'Maintenance', 'Offline'].includes(b.status)) {
       r = await post(E.STATUS_CHANNEL_ID, b.status);
     } else if (a === 'bans' && req.method === 'POST' && /^\d{17,20}$/.test(b.id) && b.username && b.reason
