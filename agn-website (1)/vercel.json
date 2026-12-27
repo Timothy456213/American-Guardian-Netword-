@@ -1,4 +1,0 @@
-{"rewrites":[
- {"source":"/callback","destination":"/api/app?a=callback"},
- {"source":"/(foundership|announcements|features|commands|terms|privacy|bans|staff)","destination":"/index.html"}
-]}
