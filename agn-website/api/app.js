@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 const E = process.env;
+const STAFF_ROLES = ['1586739311045386401', '1586810996675313791', E.STAFF_ROLE_ID];
 const sign = v => crypto.createHmac('sha256', E.SESSION_SECRET).update(v).digest('base64url');
 const cookie = (req, n) => (req.headers.cookie || '').split('; ').find(c => c.startsWith(n + '='))?.slice(n.length + 1);
 const set = (n, v, age) => `${n}=${v}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}`;
@@ -12,7 +13,7 @@ async function staff(req) {
   const user = JSON.parse(Buffer.from(data, 'base64url'));
   if (user.exp < Date.now()) return null;
   const r = await discord(`/guilds/${E.GUILD_ID}/members/${user.id}`);
-  return r.ok && (await r.json()).roles.includes(E.STAFF_ROLE_ID || '1586739311045386401') ? user : null;
+  return r.ok && (await r.json()).roles.some(id => STAFF_ROLES.includes(id)) ? user : null;
 }
 async function read(channel) {
   const r = await discord(`/channels/${channel}/messages?limit=100`);
