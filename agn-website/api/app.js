@@ -23,6 +23,8 @@ const post = (channel, content) => discord(`/channels/${channel}/messages`, {
   method: 'POST', body: JSON.stringify({ content, allowed_mentions: { parse: [] } })
 });
 
+const log = (user, text) => E.LOG_CHANNEL_ID && post(E.LOG_CHANNEL_ID, `${user.name}: ${text}`);
+
 export default async function handler(req, res) {
   const a = req.query.a;
   if (!E.SESSION_SECRET) return res.status(500).json({ error: 'not configured' });
@@ -60,17 +62,31 @@ export default async function handler(req, res) {
       return res.json({ list, staff: !!user });
     }
     if (!user) return res.status(403).json({ error: 'staff only' });
+    if (a === 'log') {
+      if (!E.LOG_CHANNEL_ID) return res.json([]);
+      return res.json((await read(E.LOG_CHANNEL_ID)).map(m => ({ text: m.content, date: m.timestamp })));
+    }
     const b = req.body || {};
     let r;
     if (a === 'status' && req.method === 'POST' && ['In development', 'Online', 'Maintenance', 'Offline'].includes(b.status)) {
       r = await post(E.STATUS_CHANNEL_ID, b.status);
-    } else if (a === 'bans' && req.method === 'POST' && /^\d{17,20}$/.test(b.id) && b.username && b.reason) {
-      r = await post(E.BANLIST_CHANNEL_ID, JSON.stringify({
-        id: b.id, username: String(b.username).slice(0, 40), reason: String(b.reason).slice(0, 500), by: user.name
-      }));
+    } else if (a === 'bans' && req.method === 'POST' && /^\d{17,20}$/.test(b.id) && b.username && b.reason
+        && (!b.evidence || /^https:\/\/\S{1,490}$/.test(b.evidence)) && (!b.entry || /^\d{17,20}$/.test(b.entry))) {
+      const path = `/channels/${E.BANLIST_CHANNEL_ID}/messages/${b.entry}`;
+      const old = b.entry ? JSON.parse((await (await discord(path)).json()).content) : null;
+      const content = JSON.stringify({
+        id: b.id, username: String(b.username).slice(0, 40), reason: String(b.reason).slice(0, 500),
+        evidence: b.evidence || '', by: old?.by || user.name
+      });
+      r = b.entry ? await discord(path, { method: 'PATCH', body: JSON.stringify({ content, allowed_mentions: { parse: [] } }) })
+        : await post(E.BANLIST_CHANNEL_ID, content);
     } else if (a === 'bans' && req.method === 'DELETE' && /^\d{17,20}$/.test(req.query.entry)) {
-      r = await discord(`/channels/${E.BANLIST_CHANNEL_ID}/messages/${req.query.entry}`, { method: 'DELETE' });
+      const path = `/channels/${E.BANLIST_CHANNEL_ID}/messages/${req.query.entry}`;
+      const old = JSON.parse((await (await discord(path)).json()).content);
+      r = await discord(path, { method: 'DELETE' });
+      if (r.ok) await log(user, `removed ${old.username} (${old.id})`);
     } else return res.status(400).json({ error: 'bad request' });
+    if (r.ok && req.method === 'POST') await log(user, a === 'status' ? `set status to ${b.status}` : `${b.entry ? 'edited' : 'added'} ${b.username} (${b.id})`);
     return res.status(r.ok ? 200 : 502).json({ ok: r.ok });
   } catch (err) {
     return res.status(502).json({ error: err.message });
