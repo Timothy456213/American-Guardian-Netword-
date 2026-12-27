@@ -1,0 +1,1 @@
+{"rewrites":[{"source":"/(foundership|announcements|features|commands|terms|privacy)","destination":"/index.html"}]}
